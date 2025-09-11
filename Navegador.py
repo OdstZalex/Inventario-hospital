@@ -6,7 +6,7 @@ from streamlit_autorefresh import st_autorefresh
 
 st.set_page_config(page_title="Visualizador de Inventario", layout="wide")
 
-# Estado global
+# ---------------- ESTADO GLOBAL ----------------
 if "ruta_excel" not in st.session_state:
     st.session_state.ruta_excel = None
 if "df_original" not in st.session_state:
@@ -18,7 +18,7 @@ if "frame" not in st.session_state:
 if "cargando" not in st.session_state:
     st.session_state.cargando = False
 
-# Columnas a usar
+# Columnas a usar en Inventario Total
 COLUMNAS = [
     "LOTE ALMACEN", "CLAVE/CNIS", "TIPO", "DESCRIPCION",
     "ENTRADAS 2025", "SALIDAS", "INVENTARIO DISPONIBLE",
@@ -28,23 +28,12 @@ COLUMNAS = [
 # Frames del 🐇 animado
 FRAMES = ["🐇💨", "🐇   ", "  🐇 ", "   🐇"]
 
-# ---------------- INTERFAZ PRINCIPAL ----------------
-st.title("📊 Visualizador de Inventario")
+# ---------------- MENÚ LATERAL ----------------
+opcion = st.sidebar.radio("📂 Selecciona vista:", ["Inventario total", "Inventario mensual"])
 
-# Auto-refresh cada 2 min
-st_autorefresh(interval=120 * 1000, key="refresh")
-
-# 📂 Subir archivo Excel
-archivo = st.file_uploader("Selecciona un archivo Excel (.xlsx o .xlsm)", type=["xlsx", "xlsm"])
-if archivo:
-    tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".xlsx")
-    tmp.write(archivo.getbuffer())
-    st.session_state.ruta_excel = tmp.name
-
-
-# -------- Funciones auxiliares --------
+# ---------------- FUNCIONES AUXILIARES ----------------
 def formatear_dataframe(df: pd.DataFrame) -> pd.DataFrame:
-    """Limpia y da formato a las columnas"""
+    """Limpia y da formato a las columnas para Inventario Total"""
     columnas_utiles = [c for c in COLUMNAS if c in df.columns]
     df = df[columnas_utiles]
 
@@ -60,7 +49,7 @@ def formatear_dataframe(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def cargar_excel():
-    """Carga el Excel desde la ruta guardada en sesión"""
+    """Carga el Excel desde la ruta guardada en sesión para Inventario Total"""
     try:
         st.session_state.cargando = True
 
@@ -100,96 +89,171 @@ def cargar_excel():
         st.session_state.cargando = False
 
 
-# -------- Carga inicial / manual --------
-if st.session_state.ruta_excel:
-    if st.button("🐇 Actualizar ahora"):
-        cargar_excel()
+# ---------------- VISTA INVENTARIO TOTAL ----------------
+if opcion == "Inventario total":
+    st.title("📊 Visualizador de Inventario Total")
 
-    if st.session_state.df_original is None:
-        cargar_excel()
+    # Auto-refresh cada 2 min
+    st_autorefresh(interval=120 * 1000, key="refresh")
 
+    # 📂 Subir archivo Excel
+    archivo = st.file_uploader("Selecciona un archivo Excel (.xlsx o .xlsm)", type=["xlsx", "xlsm"], key="total")
+    if archivo:
+        tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".xlsx")
+        tmp.write(archivo.getbuffer())
+        st.session_state.ruta_excel = tmp.name
 
-# -------- Mostrar datos --------
-if st.session_state.df_original is not None:
-    df = st.session_state.df_original.copy()
+    # -------- Carga inicial / manual --------
+    if st.session_state.ruta_excel:
+        if st.button("🐇 Actualizar ahora"):
+            cargar_excel()
 
-    # Estado de actualización
-    if st.session_state.cargando:
-        st.session_state.frame = (st.session_state.frame + 1) % len(FRAMES)
-        st.info(f"{FRAMES[st.session_state.frame]} Actualizando datos...")
-    else:
-        st.success(f"🐇 Última actualización: {st.session_state.ultima_actualizacion}")
+        if st.session_state.df_original is None:
+            cargar_excel()
 
-    # 🔎 Opciones de búsqueda
-    st.subheader("🔎 Búsqueda")
-    col1, col2, col3 = st.columns([1, 1, 1])
+    # -------- Mostrar datos --------
+    if st.session_state.df_original is not None:
+        df = st.session_state.df_original.copy()
 
-    resultados = df.copy()
+        # Estado de actualización
+        if st.session_state.cargando:
+            st.session_state.frame = (st.session_state.frame + 1) % len(FRAMES)
+            st.info(f"{FRAMES[st.session_state.frame]} Actualizando datos...")
+        else:
+            st.success(f"🐇 Última actualización: {st.session_state.ultima_actualizacion}")
 
-    with col1:
-        lote = st.text_input("Buscar por LOTE (texto parcial)")
-        if lote:
-            resultados = resultados[resultados["LOTE ALMACEN"].str.contains(lote, case=False, na=False)]
-            if resultados.empty:
-                st.warning("⚠️ No se encontraron artículos con ese número de lote en la base de datos")
+        # 🔎 Opciones de búsqueda
+        st.subheader("🔎 Búsqueda")
+        col1, col2, col3 = st.columns([1, 1, 1])
 
-    with col2:
-        clave = st.text_input("Buscar por CLAVE/CNIS (texto parcial)")
-        if clave:
-            resultados = resultados[resultados["CLAVE/CNIS"].str.contains(clave, case=False, na=False)]
-            if resultados.empty:
-                st.warning("⚠️ No se encontraron artículos con esa clave en la base de datos")
+        resultados = df.copy()
 
-    with col3:
-        descripcion = st.text_input("Buscar por DESCRIPCION (texto parcial)")
-        if descripcion:
-            resultados = resultados[resultados["DESCRIPCION"].str.contains(descripcion, case=False, na=False)]
-            if resultados.empty:
-                st.warning("⚠️ No se encontraron artículos con esa descripción en la base de datos")
-                    # 📅 Filtros por rango de fechas
-    st.subheader("📅 Filtro por fechas")
-    colf1, colf2 = st.columns(2)
+        with col1:
+            lote = st.text_input("Buscar por LOTE (texto parcial)")
+            if lote:
+                resultados = resultados[resultados["LOTE ALMACEN"].str.contains(lote, case=False, na=False)]
+                if resultados.empty:
+                    st.warning("⚠️ No se encontraron artículos con ese número de lote en la base de datos")
 
-    # Rango por FECHA DE RECEPCIÓN
-    with colf1:
-        st.markdown("**Por FECHA DE RECEPCIÓN**")
-        fecha_rec_ini = st.date_input("Desde:", value=None, key="rec_ini")
-        fecha_rec_fin = st.date_input("Hasta:", value=None, key="rec_fin")
+        with col2:
+            clave = st.text_input("Buscar por CLAVE/CNIS (texto parcial)")
+            if clave:
+                resultados = resultados[resultados["CLAVE/CNIS"].str.contains(clave, case=False, na=False)]
+                if resultados.empty:
+                    st.warning("⚠️ No se encontraron artículos con esa clave en la base de datos")
 
-        if fecha_rec_ini and fecha_rec_fin:
-            resultados["FECHA DE RECEPCIÓN_DT"] = pd.to_datetime(resultados["FECHA DE RECEPCIÓN"], errors="coerce")
-            mask = (resultados["FECHA DE RECEPCIÓN_DT"] >= pd.to_datetime(fecha_rec_ini)) & \
-                   (resultados["FECHA DE RECEPCIÓN_DT"] <= pd.to_datetime(fecha_rec_fin))
-            resultados = resultados[mask]
-            resultados = resultados.drop(columns=["FECHA DE RECEPCIÓN_DT"])
+        with col3:
+            descripcion = st.text_input("Buscar por DESCRIPCION (texto parcial)")
+            if descripcion:
+                resultados = resultados[resultados["DESCRIPCION"].str.contains(descripcion, case=False, na=False)]
+                if resultados.empty:
+                    st.warning("⚠️ No se encontraron artículos con esa descripción en la base de datos")
 
-    # Rango por FECHA DE CADUCIDAD
-    with colf2:
-        st.markdown("**Por FECHA DE CADUCIDAD**")
-        fecha_cad_ini = st.date_input("Desde:", value=None, key="cad_ini")
-        fecha_cad_fin = st.date_input("Hasta:", value=None, key="cad_fin")
+        # 📅 Filtros de fecha + alerta vencimiento
+        st.subheader("📅 Filtro por fechas")
+        colf1, colf2 = st.columns(2)
 
-        if fecha_cad_ini and fecha_cad_fin:
-            resultados["FECHA DE CADUCIDAD_DT"] = pd.to_datetime(resultados["FECHA DE CADUCIDAD"], errors="coerce")
-            mask = (resultados["FECHA DE CADUCIDAD_DT"] >= pd.to_datetime(fecha_cad_ini)) & \
-                   (resultados["FECHA DE CADUCIDAD_DT"] <= pd.to_datetime(fecha_cad_fin))
-            resultados = resultados[mask]
-            resultados = resultados.drop(columns=["FECHA DE CADUCIDAD_DT"])
+        with colf1:
+            fecha_rec_ini = st.date_input("Recepción desde:", value=None, key="rec_ini")
+            fecha_rec_fin = st.date_input("Recepción hasta:", value=None, key="rec_fin")
+            if fecha_rec_ini and fecha_rec_fin:
+                df_temp = pd.to_datetime(resultados["FECHA DE RECEPCIÓN"], errors="coerce")
+                mask = (df_temp >= pd.to_datetime(fecha_rec_ini)) & (df_temp <= pd.to_datetime(fecha_rec_fin))
+                resultados = resultados[mask]
 
-    # 🚨 Alerta de productos próximos a vencer (menos de 3 meses)
-    if "FECHA DE CADUCIDAD" in resultados.columns:
+        with colf2:
+            fecha_cad_ini = st.date_input("Caducidad desde:", value=None, key="cad_ini")
+            fecha_cad_fin = st.date_input("Caducidad hasta:", value=None, key="cad_fin")
+            if fecha_cad_ini and fecha_cad_fin:
+                df_temp = pd.to_datetime(resultados["FECHA DE CADUCIDAD"], errors="coerce")
+                mask = (df_temp >= pd.to_datetime(fecha_cad_ini)) & (df_temp <= pd.to_datetime(fecha_cad_fin))
+                resultados = resultados[mask]
+
+        # 🚨 Alerta vencimiento 3 meses
         fechas_cad = pd.to_datetime(resultados["FECHA DE CADUCIDAD"], errors="coerce")
-        hoy = pd.Timestamp.today()
-        proximos = resultados[(fechas_cad - hoy).dt.days.between(0, 90)]
-
+        proximos = resultados[(fechas_cad - pd.Timestamp.today()).dt.days.between(0, 90)]
         if not proximos.empty:
             st.error("🚨 Atención: Hay productos que vencen en los próximos 3 meses")
             st.dataframe(proximos, use_container_width=True)
 
+        # 📋 Mostrar tabla
+        st.subheader("📋 Inventario Total")
+        if resultados.empty:
+            st.error("❌ No hay resultados para mostrar")
+        else:
+            st.dataframe(resultados, use_container_width=True)
 
-    # 📋 Mostrar tabla
-    st.subheader("📋 Inventario")
-    if resultados.empty:
-        st.error("❌ No hay resultados para mostrar")
-    else:
-        st.dataframe(resultados, use_container_width=True)
+# ---------------- VISTA INVENTARIO MENSUAL ----------------
+elif opcion == "Inventario mensual":
+    st.title("📊 Inventario Mensual")
+
+    archivo = st.file_uploader("Selecciona un archivo Excel (.xlsx o .xlsm)", type=["xlsx", "xlsm"], key="mensual")
+    if archivo:
+        df_raw = pd.read_excel(archivo, sheet_name=0, dtype=str, engine="openpyxl")  # primera hoja
+        df_raw.columns = df_raw.columns.str.strip().str.upper()
+
+        # Columnas esperadas
+        columnas_necesarias = {
+            "CLAVE/CNIS": "CLAVE/CNIS",
+            "EXISTENCIA (SALDO EN KARDEX)": "SALDO KARDEX",
+            "UNIDAD DE MEDIDA": "UNIDAD",
+            "1ERO CONTEO": "CONTEO1",
+            "2DO CONTEO": "CONTEO2",
+            "3ER CONTEO": "CONTEO3",
+            "SALDO REAL": "SALDO REAL",
+            "LOTE": "LOTE",
+            "FECHA DE CADUCIDAD": "FECHA CAD",
+            "FECHA DE RECEPCIÓN": "FECHA REC"
+        }
+
+        cols_presentes = {orig: alias for orig, alias in columnas_necesarias.items() if orig in df_raw.columns}
+        if not cols_presentes:
+            st.error("❌ No se encontraron columnas requeridas en el archivo subido")
+        else:
+            df = df_raw[list(cols_presentes.keys())].rename(columns=cols_presentes)
+
+            # Convertir fechas
+            for col in ["FECHA CAD", "FECHA REC"]:
+                if col in df.columns:
+                    df[col] = pd.to_datetime(df[col], errors="coerce")
+
+            resultados = df.copy()
+
+            # 🔎 Buscar por LOTE
+            lote = st.text_input("Buscar por LOTE (texto parcial)", key="lote_m")
+            if lote:
+                resultados = resultados[resultados["LOTE"].str.contains(lote, case=False, na=False)]
+
+            # 📅 Filtros
+            st.subheader("📅 Filtro por fechas")
+            col1, col2 = st.columns(2)
+
+            with col1:
+                fecha_rec_ini = st.date_input("Recepción desde:", value=None, key="rec_ini_m")
+                fecha_rec_fin = st.date_input("Recepción hasta:", value=None, key="rec_fin_m")
+                if fecha_rec_ini and fecha_rec_fin and "FECHA REC" in resultados.columns:
+                    mask = (resultados["FECHA REC"] >= pd.to_datetime(fecha_rec_ini)) & \
+                           (resultados["FECHA REC"] <= pd.to_datetime(fecha_rec_fin))
+                    resultados = resultados[mask]
+
+            with col2:
+                fecha_cad_ini = st.date_input("Caducidad desde:", value=None, key="cad_ini_m")
+                fecha_cad_fin = st.date_input("Caducidad hasta:", value=None, key="cad_fin_m")
+                if fecha_cad_ini and fecha_cad_fin and "FECHA CAD" in resultados.columns:
+                    mask = (resultados["FECHA CAD"] >= pd.to_datetime(fecha_cad_ini)) & \
+                           (resultados["FECHA CAD"] <= pd.to_datetime(fecha_cad_fin))
+                    resultados = resultados[mask]
+
+            # 🚨 Alerta vencimiento 3 meses
+            if "FECHA CAD" in resultados.columns:
+                proximos = resultados[(resultados["FECHA CAD"] - pd.Timestamp.today()).dt.days.between(0, 90)]
+                if not proximos.empty:
+                    st.error("🚨 Atención: hay productos que vencen en los próximos 3 meses")
+                    st.dataframe(proximos, use_container_width=True)
+
+            # 📋 Mostrar tabla
+            st.subheader("📋 Inventario Mensual")
+            if resultados.empty:
+                st.error("❌ No hay resultados para mostrar")
+            else:
+                st.dataframe(resultados, use_container_width=True)
